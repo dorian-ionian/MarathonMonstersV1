@@ -118,7 +118,7 @@ function RangedAttack(Actor A)
 defaultproperties
 {
 	DrawType=DT_Sprite
-	Style=STY_Alpha
+	Style=STY_Masked
 	bUnlit=True
 	Mesh=VertMesh'SkaarjPack_rc.KrallM'
 	ControllerClass=Class'SkaarjPack.MonsterController'
