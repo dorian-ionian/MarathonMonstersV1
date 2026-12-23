@@ -26,6 +26,7 @@ var float FrameDelay, FrameAccum;
 var bool bLoopAnim, bHoldLast;
 var float ChatterTime;
 var int MeleeHitDamage;
+var float GlobRange, GlobCooldown, NextGlobTime;
 
 replication
 {
@@ -181,14 +182,39 @@ simulated function PlayDirectionalDeath(Vector HitLoc)
 		SetFrameRange(0, 3, 6, false, SET_Death, true);
 }
 
+function bool HasRangedAttack()
+{
+	return true;
+}
+
+function float RangedAttackTime()
+{
+	return 0.5;
+}
+
 function RangedAttack(Actor A)
 {
-	local vector PushDir;
+	local vector PushDir, SpawnLoc, AimLoc;
+	local MarathonGlob G;
 
 	if (Health <= 0 || AnimSet == SET_Attack || AnimSet == SET_Death)
 		return;
+
 	if (VSize(A.Location - Location) >= MeleeRange + CollisionRadius + A.CollisionRadius)
+	{
+		// Staff attack: fire a glob at range, with line of sight and a cooldown.
+		if (Level.TimeSeconds < NextGlobTime || VSize(A.Location - Location) > GlobRange || !FastTrace(A.Location, Location))
+			return;
+		NextGlobTime = Level.TimeSeconds + GlobCooldown;
+		SetFrameRange(0, 3, 8, false, SET_Attack, false);
+		PlaySound(sound'MarathonMonstersV1.MarathonSounds.MFWail', SLOT_Talk);
+		SpawnLoc = Location + vect(0,0,10) + 30 * Normal(A.Location - Location);
+		AimLoc = A.Location + vect(0,0,0.5) * A.CollisionHeight;
+		G = Spawn(class'MarathonGlob', Self,, SpawnLoc, rotator(Normal(AimLoc - SpawnLoc)));
+		if (G != None)
+			G.Instigator = Self;
 		return;
+	}
 
 	SetFrameRange(0, 3, 8, false, SET_Attack, false);
 	PlaySound(sound'MarathonMonstersV1.MarathonSounds.MFWail', SLOT_Talk);
@@ -207,6 +233,8 @@ defaultproperties
 	Health=150
 	MeleeRange=60
 	MeleeHitDamage=12
+	GlobRange=1200
+	GlobCooldown=2.5
 	GroundSpeed=260
 	CollisionRadius=28
 	CollisionHeight=44
