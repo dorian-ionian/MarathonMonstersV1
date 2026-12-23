@@ -5,10 +5,8 @@
 // The frame is chosen by the current animation set and the monster's facing
 // relative to the camera (eight 45-degree octants), see MarathonFighter.GetFrameIndex.
 //=============================================================================
-class MarathonDisplay extends Actor
+class MarathonDisplay extends DPawnDisplay
 	Transient;
-
-var MarathonFighter Renderer;
 
 // Height of the quad centre above the pawn's centre. The pawn's centre sits
 // CollisionHeight above the floor, so this lifts the quad so its base meets the ground.
@@ -22,31 +20,47 @@ simulated function Tick(float DeltaTime)
 	local PlayerController PC;
 	local Texture Frame;
 	local int Relative, Octant, Index;
+	local MarathonFighter M;
 
-	if (Renderer == None)
+	M = MarathonFighter(Renderer);
+	if (M == None)
 	{
 		Destroy();
 		return;
 	}
+	if (Level.NetMode == NM_DedicatedServer)
+	{
+		Disable('Tick');
+		return;
+	}
+	// Clients run the death state here, as DPawnDisplay does, so this quad lives DeathSpeed seconds.
+	if (M.bDidDied && !bHasDied)
+	{
+		bHasDied = True;
+		if (Level.NetMode == NM_Client)
+			M.GoToState('Dying');
+	}
+	// DPawnDisplay.Initialized copies the pawn's bUnlit, which is False for DoomPawns, so set it here.
+	bUnlit = True;
 
 	Relative = 0;
 	PC = Level.GetLocalPlayerController();
 	if (PC != None)
 	{
 		PC.PlayerCalcView(ViewActor, CamLoc, CamRot);
-		FaceRot = rotator(CamLoc - Renderer.Location);
+		FaceRot = rotator(CamLoc - M.Location);
 		// Angle of the monster's facing away from the camera direction, 0 = facing the camera.
-		Relative = (Renderer.Rotation.Yaw - FaceRot.Yaw) & 65535;
+		Relative = (M.Rotation.Yaw - FaceRot.Yaw) & 65535;
 		FaceRot.Pitch = 0;
 		FaceRot.Roll = 0;
 		SetRotation(FaceRot);
 	}
-	SetLocation(Renderer.Location + vect(0,0,1) * FeetOffset);
+	SetLocation(M.Location + vect(0,0,1) * FeetOffset);
 
 	Octant = ((Relative + 4096) >> 13) & 7;
-	Index = Renderer.GetFrameIndex(Octant);
+	Index = M.GetFrameIndex(Octant);
 
-	Frame = Renderer.GetFrame(Index);
+	Frame = M.GetFrame(Index);
 	if (Frame != None)
 		Skins[0] = Frame;
 }
@@ -60,5 +74,7 @@ defaultproperties
 	bAlwaysTick=True
 	RemoteRole=ROLE_None
 	bOwnerNoSee=False
+	Physics=PHYS_None
+	bTrailerAllowRotation=False
 	FeetOffset=76
 }

@@ -1,6 +1,8 @@
-class MarathonFighter extends Monster;
+class MarathonFighter extends DoomPawns;
 
 // Sprite-based ground monster built from the Marathon 09_fighter frames.
+// Extends DoomPawns: the framework's DoomController drives attacks through PlayMyAnim,
+// and TimedReply lands the hit. The MarathonDisplay (RenderingClass) draws the frames.
 // The server picks the animation range and advances AnimFrame in Tick.
 // Clients only display the replicated AnimFrame.
 // AnimFrame is a step within the current set. GetFrameIndex maps set + step + facing to a frame.
@@ -18,15 +20,13 @@ const SET_Walk = 4;
 
 var Texture Frames[96];
 var int AnimFrame;
-var MarathonDisplay MDisplay;
 
 var int AnimSet;
 var int AnimFirst, AnimLast;
 var float FrameDelay, FrameAccum;
 var bool bLoopAnim, bHoldLast;
+var bool bMelee;
 var float ChatterTime;
-var int MeleeHitDamage;
-var float GlobRange, GlobCooldown, NextGlobTime;
 
 replication
 {
@@ -37,30 +37,14 @@ replication
 simulated function PostBeginPlay()
 {
 	Super.PostBeginPlay();
-	// The visible body is the MarathonDisplay quad, so the pawn's own mesh is hidden.
+	// The visible body is the Render display quad (MarathonDisplay), so the pawn's own draw is hidden.
 	SetDrawType(DT_None);
-	if (Level.NetMode != NM_DedicatedServer)
-	{
-		MDisplay = Spawn(class'MarathonDisplay', Self,, Location, Rotation);
-		if (MDisplay != None)
-		{
-			MDisplay.Renderer = Self;
-			MDisplay.SetDrawScale(DrawScale);
-		}
-	}
 	if (Role == ROLE_Authority)
 	{
 		PlaySound(sound'MarathonMonstersV1.MarathonSounds.MFActivate', SLOT_Talk);
 		SetFrameRange(0, 0, 1, true, SET_Idle, false);
 		ChatterTime = 3 + FRand() * 4;
 	}
-}
-
-simulated function Destroyed()
-{
-	if (MDisplay != None)
-		MDisplay.Destroy();
-	Super.Destroyed();
 }
 
 // Frame texture for the display actor. Frames is too large to index from another class.
@@ -170,84 +154,82 @@ function AdvanceFrames(float DeltaTime)
 		SetFrameRange(0, 0, 1, true, SET_Idle, false);
 }
 
-simulated function PlayDirectionalHit(Vector HitLoc)
+// DoomController calls PlayMyAnim('Melee' or 'Fire') and sleeps for the returned length.
+// Walk and still are handled by UpdateStance from Tick, so they only return.
+function float PlayMyAnim(name MyAnimName)
 {
+	if (MyAnimName == 'Walk' || MyAnimName == 'Fall')
+	{
+		AnimChange = 0;
+		return 0;
+	}
+	if (MyAnimName == 'Still')
+	{
+		AnimChange = 1;
+		return 0;
+	}
+
+	bMelee = (MyAnimName == 'Melee');
+	AnimChange = 2;
+	SetFrameRange(0, 3, 8, false, SET_Attack, false);
+	PlaySound(sound'MarathonMonstersV1.MarathonSounds.MFWail', SLOT_Talk);
+	// The hit lands on the third attack frame.
+	CallTimer(0.25, false);
+	return 0.5;
+}
+
+// Runs from the display timer at the attack hit point.
+function TimedReply()
+{
+	if (Controller == None)
+		return;
+	Controller.Target = Controller.Enemy;
+	if (bMelee)
+	{
+		if (MeleeDamageTarget(GetFromRange(DeMeleeDamage), vect(0,0,0)))
+			PlaySound(sound'MarathonMonstersV1.MarathonSounds.MFSwing', SLOT_Misc);
+		else
+			PlaySound(sound'MarathonMonstersV1.MarathonSounds.MFFlyby', SLOT_Misc);
+	}
+	else
+		FireProj(vect(1,0,0));
+}
+
+function PlayTakeHit(vector HitLocation, int Damage, class<DamageType> DamageType)
+{
+	Super.PlayTakeHit(HitLocation, Damage, DamageType);
 	if (Role == ROLE_Authority && AnimSet != SET_Attack && AnimSet != SET_Death)
 		SetFrameRange(0, 4, 14, false, SET_Pain, false);
 }
 
-simulated function PlayDirectionalDeath(Vector HitLoc)
+// The death frames hold on the last step until the display's LifeSpan (DeathSpeed) runs out.
+event PlayDying(class<DamageType> DamageType, vector HitLoc)
 {
 	if (Role == ROLE_Authority)
 		SetFrameRange(0, 3, 6, false, SET_Death, true);
-}
-
-function bool HasRangedAttack()
-{
-	return true;
-}
-
-function float RangedAttackTime()
-{
-	return 0.5;
-}
-
-function RangedAttack(Actor A)
-{
-	local vector PushDir, SpawnLoc, AimLoc;
-	local MarathonGlob G;
-
-	if (Health <= 0 || AnimSet == SET_Attack || AnimSet == SET_Death)
-		return;
-
-	if (VSize(A.Location - Location) >= MeleeRange + CollisionRadius + A.CollisionRadius)
-	{
-		// Staff attack: fire a glob at range, with line of sight and a cooldown.
-		if (Level.TimeSeconds < NextGlobTime || VSize(A.Location - Location) > GlobRange || !FastTrace(A.Location, Location))
-			return;
-		NextGlobTime = Level.TimeSeconds + GlobCooldown;
-		SetFrameRange(0, 3, 8, false, SET_Attack, false);
-		PlaySound(sound'MarathonMonstersV1.MarathonSounds.MFWail', SLOT_Talk);
-		SpawnLoc = Location + vect(0,0,10) + 30 * Normal(A.Location - Location);
-		AimLoc = A.Location + vect(0,0,0.5) * A.CollisionHeight;
-		G = Spawn(class'MarathonGlob', Self,, SpawnLoc, rotator(Normal(AimLoc - SpawnLoc)));
-		if (G != None)
-			G.Instigator = Self;
-		return;
-	}
-
-	SetFrameRange(0, 3, 8, false, SET_Attack, false);
-	PlaySound(sound'MarathonMonstersV1.MarathonSounds.MFWail', SLOT_Talk);
-
-	PushDir = 15000.0 * Normal(A.Location - Location);
-	if (MeleeDamageTarget(MeleeHitDamage, PushDir))
-		PlaySound(sound'MarathonMonstersV1.MarathonSounds.MFSwing', SLOT_Misc);
-	else
-		PlaySound(sound'MarathonMonstersV1.MarathonSounds.MFFlyby', SLOT_Misc);
+	Super.PlayDying(DamageType, HitLoc);
 }
 
 defaultproperties
 {
-	Mesh=VertMesh'SkaarjPack_rc.KrallM'
-	ControllerClass=Class'SkaarjPack.MonsterController'
+	RenderingClass=Class'MarathonMonstersV1.MarathonDisplay'
+	bCarcassMe=False
 	Health=150
 	MeleeRange=60
-	MeleeHitDamage=12
-	GlobRange=1200
-	GlobCooldown=2.5
+	DeMeleeDamage=(Min=12,Max=12)
+	bHasMelee=True
+	bHasRangedAttack=True
+	RangedProjectile=Class'MarathonMonstersV1.MarathonGlob'
+	PauseAfterShooting=2.5
 	GroundSpeed=260
 	CollisionRadius=28
 	CollisionHeight=44
 	DrawScale=1.0
 	FrameDelay=0.1
-	HitSound(0)=Sound'MarathonMonstersV1.MarathonSounds.MFHit'
-	HitSound(1)=Sound'MarathonMonstersV1.MarathonSounds.MFHit'
-	HitSound(2)=Sound'MarathonMonstersV1.MarathonSounds.MFHit'
-	HitSound(3)=Sound'MarathonMonstersV1.MarathonSounds.MFHit'
-	DeathSound(0)=Sound'MarathonMonstersV1.MarathonSounds.MFScream'
-	DeathSound(1)=Sound'MarathonMonstersV1.MarathonSounds.MFScream'
-	DeathSound(2)=Sound'MarathonMonstersV1.MarathonSounds.MFScream'
-	DeathSound(3)=Sound'MarathonMonstersV1.MarathonSounds.MFScream'
+	HitSound1=Sound'MarathonMonstersV1.MarathonSounds.MFHit'
+	HitSound2=Sound'MarathonMonstersV1.MarathonSounds.MFHit'
+	Die=Sound'MarathonMonstersV1.MarathonSounds.MFScream'
+	Die2=Sound'MarathonMonstersV1.MarathonSounds.MFScream'
 	Frames(0)=Texture'MarathonMonstersV1.Marathon.MF000'
 	Frames(1)=Texture'MarathonMonstersV1.Marathon.MF001'
 	Frames(2)=Texture'MarathonMonstersV1.Marathon.MF002'
