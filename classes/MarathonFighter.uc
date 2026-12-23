@@ -5,9 +5,10 @@ class MarathonFighter extends Monster;
 // Clients only display the replicated AnimFrame.
 // AnimFrame is a step within the current set. GetFrameIndex maps set + step + facing to a frame.
 // Walk: frames 0-19 are five facings of four steps; facings past the side use frames 72-83 (mirrors of 4-15).
-// Idle: frames 57-58 standing. Attack: 24-27 front, 28-31 front-other, 32/34/35 profile (84-87 and mirrors 88-91).
+// Idle: the first walk step of each facing (a standing pose), held still.
+// Attack: 24-27 front, 28-31 front-other, 32/34/35 profile (84-87 and mirrors 88-91).
 // Pain: 36-40. Death: 41-44 side, 45-48 front, mirrors of 41-44 at 92-95.
-// Frame 33 is blank, so the profile attack uses 32, 34, 35, 35.
+// Frames 51-59 are mostly blood/hit effects and are not used. Frame 33 is blank, so the profile attack uses 32, 34, 35, 35.
 
 const SET_Idle = 0;
 const SET_Attack = 1;
@@ -49,7 +50,7 @@ simulated function PostBeginPlay()
 	if (Role == ROLE_Authority)
 	{
 		PlaySound(sound'MarathonMonstersV1.MarathonSounds.MFActivate', SLOT_Talk);
-		SetFrameRange(0, 1, 2, true, SET_Idle, false);
+		SetFrameRange(0, 0, 1, true, SET_Idle, false);
 		ChatterTime = 3 + FRand() * 4;
 	}
 }
@@ -74,7 +75,7 @@ simulated function int GetFrameIndex(int Octant)
 {
 	local int FrameBase;
 
-	if (AnimSet == SET_Walk)
+	if (AnimSet == SET_Walk || AnimSet == SET_Idle)
 	{
 		if (Octant <= 4)
 			FrameBase = Octant * 4;
@@ -106,7 +107,7 @@ simulated function int GetFrameIndex(int Octant)
 	}
 	if (AnimSet == SET_Pain)
 		return 36 + AnimFrame;
-	return 57 + AnimFrame;
+	return 0;
 }
 
 // Standing still plays the idle frames. Moving plays the walk steps.
@@ -120,7 +121,7 @@ function UpdateStance()
 			SetFrameRange(0, 3, 10, true, SET_Walk, false);
 	}
 	else if (AnimSet != SET_Idle)
-		SetFrameRange(0, 1, 2, true, SET_Idle, false);
+		SetFrameRange(0, 0, 1, true, SET_Idle, false);
 }
 
 simulated event Tick(float DeltaTime)
@@ -165,7 +166,7 @@ function AdvanceFrames(float DeltaTime)
 	else if (bLoopAnim)
 		AnimFrame = AnimFirst;
 	else if (!bHoldLast)
-		SetFrameRange(0, 1, 2, true, SET_Idle, false);
+		SetFrameRange(0, 0, 1, true, SET_Idle, false);
 }
 
 simulated function PlayDirectionalHit(Vector HitLoc)
