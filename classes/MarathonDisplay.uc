@@ -2,8 +2,8 @@
 // Marathon sprite display. Client-side actor that draws the MarathonFighter
 // frames on a static quad, the same way DoomPawns' DPawnDisplay does.
 // It faces the local camera and swaps in the current frame as its skin.
-// Idle frames are chosen by the monster's facing relative to the camera:
-// eight 45-degree octants, with octants 5-7 using the mirrored frames 72-83.
+// The frame is chosen by the current animation set and the monster's facing
+// relative to the camera (eight 45-degree octants), see MarathonFighter.GetFrameIndex.
 //=============================================================================
 class MarathonDisplay extends Actor
 	Transient;
@@ -44,16 +44,7 @@ simulated function Tick(float DeltaTime)
 	SetLocation(Renderer.Location + vect(0,0,1) * FeetOffset);
 
 	Octant = ((Relative + 4096) >> 13) & 7;
-	if (Renderer.AnimFrame < 4)
-	{
-		// Idle walk step within the facing group.
-		if (Octant <= 4)
-			Index = Octant * 4 + Renderer.AnimFrame;
-		else
-			Index = 72 + (7 - Octant) * 4 + Renderer.AnimFrame;
-	}
-	else
-		Index = Renderer.AnimFrame;
+	Index = Renderer.GetFrameIndex(Octant);
 
 	Frame = Renderer.GetFrame(Index);
 	if (Frame != None)

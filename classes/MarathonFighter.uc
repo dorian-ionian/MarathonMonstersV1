@@ -3,17 +3,19 @@ class MarathonFighter extends Monster;
 // Sprite-based ground monster built from the Marathon 09_fighter frames.
 // The server picks the animation range and advances AnimFrame in Tick.
 // Clients only display the replicated AnimFrame.
-// Ranges: 0-3 idle walk step, 20-35 attack, 36-40 pain, 41-50 death (holds last frame).
-// Frames 0-19 are five facings of four walk steps (front, front-right, side, back-side, back).
-// MarathonDisplay picks the facing from the camera angle; facings past the side use frames 72-83,
-// which are horizontal mirrors of frames 4-15. Frames 051-059 are imported but not used by any range yet.
+// AnimFrame is a step within the current set. GetFrameIndex maps set + step + facing to a frame.
+// Walk: frames 0-19 are five facings of four steps; facings past the side use frames 72-83 (mirrors of 4-15).
+// Idle: frames 57-58 standing. Attack: 24-27 front, 28-31 front-other, 32/34/35 profile (84-87 and mirrors 88-91).
+// Pain: 36-40. Death: 41-44 side, 45-48 front, mirrors of 41-44 at 92-95.
+// Frame 33 is blank, so the profile attack uses 32, 34, 35, 35.
 
 const SET_Idle = 0;
 const SET_Attack = 1;
 const SET_Pain = 2;
 const SET_Death = 3;
+const SET_Walk = 4;
 
-var Texture Frames[84];
+var Texture Frames[96];
 var int AnimFrame;
 var MarathonDisplay MDisplay;
 
@@ -27,7 +29,7 @@ var int MeleeHitDamage;
 replication
 {
 	unreliable if (Role == ROLE_Authority)
-		AnimFrame;
+		AnimFrame, AnimSet;
 }
 
 simulated function PostBeginPlay()
@@ -47,7 +49,7 @@ simulated function PostBeginPlay()
 	if (Role == ROLE_Authority)
 	{
 		PlaySound(sound'MarathonMonstersV1.MarathonSounds.MFActivate', SLOT_Talk);
-		SetFrameRange(0, 3, 10, true, SET_Idle, false);
+		SetFrameRange(0, 1, 2, true, SET_Idle, false);
 		ChatterTime = 3 + FRand() * 4;
 	}
 }
@@ -67,13 +69,68 @@ simulated function Texture GetFrame(int Index)
 	return Frames[Index];
 }
 
+// Frame index for the current set and step, given the viewing octant (0 = monster faces the camera).
+simulated function int GetFrameIndex(int Octant)
+{
+	local int FrameBase;
+
+	if (AnimSet == SET_Walk)
+	{
+		if (Octant <= 4)
+			FrameBase = Octant * 4;
+		else
+			FrameBase = 72 + (7 - Octant) * 4;
+		return FrameBase + AnimFrame;
+	}
+	if (AnimSet == SET_Attack)
+	{
+		if (Octant == 0 || Octant == 4)
+			FrameBase = 24;
+		else if (Octant == 1 || Octant == 7)
+			FrameBase = 28;
+		else if (Octant == 2 || Octant == 3)
+			FrameBase = 88;
+		else
+			FrameBase = 84;
+		return FrameBase + AnimFrame;
+	}
+	if (AnimSet == SET_Death)
+	{
+		if (Octant == 2 || Octant == 3)
+			FrameBase = 41;
+		else if (Octant == 5 || Octant == 6)
+			FrameBase = 92;
+		else
+			FrameBase = 45;
+		return FrameBase + AnimFrame;
+	}
+	if (AnimSet == SET_Pain)
+		return 36 + AnimFrame;
+	return 57 + AnimFrame;
+}
+
+// Standing still plays the idle frames. Moving plays the walk steps.
+function UpdateStance()
+{
+	if (AnimSet != SET_Idle && AnimSet != SET_Walk)
+		return;
+	if (VSize(Velocity) > 20)
+	{
+		if (AnimSet != SET_Walk)
+			SetFrameRange(0, 3, 10, true, SET_Walk, false);
+	}
+	else if (AnimSet != SET_Idle)
+		SetFrameRange(0, 1, 2, true, SET_Idle, false);
+}
+
 simulated event Tick(float DeltaTime)
 {
 	Super.Tick(DeltaTime);
 	if (Role == ROLE_Authority)
 	{
+		UpdateStance();
 		AdvanceFrames(DeltaTime);
-		if (AnimSet == SET_Idle && Health > 0)
+		if ((AnimSet == SET_Idle || AnimSet == SET_Walk) && Health > 0)
 		{
 			ChatterTime -= DeltaTime;
 			if (ChatterTime <= 0)
@@ -108,19 +165,19 @@ function AdvanceFrames(float DeltaTime)
 	else if (bLoopAnim)
 		AnimFrame = AnimFirst;
 	else if (!bHoldLast)
-		SetFrameRange(0, 3, 10, true, SET_Idle, false);
+		SetFrameRange(0, 1, 2, true, SET_Idle, false);
 }
 
 simulated function PlayDirectionalHit(Vector HitLoc)
 {
 	if (Role == ROLE_Authority && AnimSet != SET_Attack && AnimSet != SET_Death)
-		SetFrameRange(36, 40, 14, false, SET_Pain, false);
+		SetFrameRange(0, 4, 14, false, SET_Pain, false);
 }
 
 simulated function PlayDirectionalDeath(Vector HitLoc)
 {
 	if (Role == ROLE_Authority)
-		SetFrameRange(41, 50, 10, false, SET_Death, true);
+		SetFrameRange(0, 3, 6, false, SET_Death, true);
 }
 
 function RangedAttack(Actor A)
@@ -132,7 +189,7 @@ function RangedAttack(Actor A)
 	if (VSize(A.Location - Location) >= MeleeRange + CollisionRadius + A.CollisionRadius)
 		return;
 
-	SetFrameRange(20, 35, 16, false, SET_Attack, false);
+	SetFrameRange(0, 3, 8, false, SET_Attack, false);
 	PlaySound(sound'MarathonMonstersV1.MarathonSounds.MFWail', SLOT_Talk);
 
 	PushDir = 15000.0 * Normal(A.Location - Location);
@@ -246,4 +303,16 @@ defaultproperties
 	Frames(81)=Texture'MarathonMonstersV1.Marathon.MF081'
 	Frames(82)=Texture'MarathonMonstersV1.Marathon.MF082'
 	Frames(83)=Texture'MarathonMonstersV1.Marathon.MF083'
+	Frames(84)=Texture'MarathonMonstersV1.Marathon.MF032'
+	Frames(85)=Texture'MarathonMonstersV1.Marathon.MF034'
+	Frames(86)=Texture'MarathonMonstersV1.Marathon.MF035'
+	Frames(87)=Texture'MarathonMonstersV1.Marathon.MF035'
+	Frames(88)=Texture'MarathonMonstersV1.Marathon.MF088'
+	Frames(89)=Texture'MarathonMonstersV1.Marathon.MF089'
+	Frames(90)=Texture'MarathonMonstersV1.Marathon.MF090'
+	Frames(91)=Texture'MarathonMonstersV1.Marathon.MF091'
+	Frames(92)=Texture'MarathonMonstersV1.Marathon.MF092'
+	Frames(93)=Texture'MarathonMonstersV1.Marathon.MF093'
+	Frames(94)=Texture'MarathonMonstersV1.Marathon.MF094'
+	Frames(95)=Texture'MarathonMonstersV1.Marathon.MF095'
 }
