@@ -3,15 +3,17 @@ class MarathonFighter extends Monster;
 // Sprite-based ground monster built from the Marathon 09_fighter frames.
 // The server picks the animation range and advances AnimFrame in Tick.
 // Clients only display the replicated AnimFrame.
-// Ranges: 0-19 idle loop, 20-35 attack, 36-40 pain, 41-50 death (holds last frame).
-// Frames 051-059 are imported but not used by any range yet.
+// Ranges: 0-3 idle walk step, 20-35 attack, 36-40 pain, 41-50 death (holds last frame).
+// Frames 0-19 are five facings of four walk steps (front, front-right, side, back-side, back).
+// MarathonDisplay picks the facing from the camera angle; facings past the side use frames 72-83,
+// which are horizontal mirrors of frames 4-15. Frames 051-059 are imported but not used by any range yet.
 
 const SET_Idle = 0;
 const SET_Attack = 1;
 const SET_Pain = 2;
 const SET_Death = 3;
 
-var Texture Frames[72];
+var Texture Frames[84];
 var int AnimFrame;
 var MarathonDisplay MDisplay;
 
@@ -45,7 +47,7 @@ simulated function PostBeginPlay()
 	if (Role == ROLE_Authority)
 	{
 		PlaySound(sound'MarathonMonstersV1.MarathonSounds.MFActivate', SLOT_Talk);
-		SetFrameRange(0, 19, 10, true, SET_Idle, false);
+		SetFrameRange(0, 3, 10, true, SET_Idle, false);
 		ChatterTime = 3 + FRand() * 4;
 	}
 }
@@ -106,7 +108,7 @@ function AdvanceFrames(float DeltaTime)
 	else if (bLoopAnim)
 		AnimFrame = AnimFirst;
 	else if (!bHoldLast)
-		SetFrameRange(0, 19, 10, true, SET_Idle, false);
+		SetFrameRange(0, 3, 10, true, SET_Idle, false);
 }
 
 simulated function PlayDirectionalHit(Vector HitLoc)
@@ -150,7 +152,7 @@ defaultproperties
 	GroundSpeed=260
 	CollisionRadius=28
 	CollisionHeight=44
-	DrawScale=0.5
+	DrawScale=1.0
 	FrameDelay=0.1
 	HitSound(0)=Sound'MarathonMonstersV1.MarathonSounds.MFHit'
 	HitSound(1)=Sound'MarathonMonstersV1.MarathonSounds.MFHit'
@@ -232,4 +234,16 @@ defaultproperties
 	Frames(69)=Texture'MarathonMonstersV1.Marathon.MF069'
 	Frames(70)=Texture'MarathonMonstersV1.Marathon.MF070'
 	Frames(71)=Texture'MarathonMonstersV1.Marathon.MF071'
+	Frames(72)=Texture'MarathonMonstersV1.Marathon.MF072'
+	Frames(73)=Texture'MarathonMonstersV1.Marathon.MF073'
+	Frames(74)=Texture'MarathonMonstersV1.Marathon.MF074'
+	Frames(75)=Texture'MarathonMonstersV1.Marathon.MF075'
+	Frames(76)=Texture'MarathonMonstersV1.Marathon.MF076'
+	Frames(77)=Texture'MarathonMonstersV1.Marathon.MF077'
+	Frames(78)=Texture'MarathonMonstersV1.Marathon.MF078'
+	Frames(79)=Texture'MarathonMonstersV1.Marathon.MF079'
+	Frames(80)=Texture'MarathonMonstersV1.Marathon.MF080'
+	Frames(81)=Texture'MarathonMonstersV1.Marathon.MF081'
+	Frames(82)=Texture'MarathonMonstersV1.Marathon.MF082'
+	Frames(83)=Texture'MarathonMonstersV1.Marathon.MF083'
 }
