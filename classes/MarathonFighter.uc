@@ -13,6 +13,7 @@ const SET_Death = 3;
 
 var Texture Frames[72];
 var int AnimFrame;
+var MarathonDisplay MDisplay;
 
 var int AnimSet;
 var int AnimFirst, AnimLast;
@@ -30,12 +31,38 @@ replication
 simulated function PostBeginPlay()
 {
 	Super.PostBeginPlay();
+	// The visible body is the MarathonDisplay quad, so the pawn's own mesh is hidden.
+	SetDrawType(DT_None);
+	if (Level.NetMode != NM_DedicatedServer)
+	{
+		MDisplay = Spawn(class'MarathonDisplay', Self,, Location, Rotation);
+		if (MDisplay != None)
+		{
+			MDisplay.Renderer = Self;
+			MDisplay.SetDrawScale(DrawScale);
+		}
+	}
 	if (Role == ROLE_Authority)
 	{
 		PlaySound(sound'MarathonMonstersV1.MarathonSounds.MFActivate', SLOT_Talk);
 		SetFrameRange(0, 19, 10, true, SET_Idle, false);
 		ChatterTime = 3 + FRand() * 4;
 	}
+}
+
+simulated function Destroyed()
+{
+	if (MDisplay != None)
+		MDisplay.Destroy();
+	Super.Destroyed();
+}
+
+// Frame texture for the display actor. Frames is too large to index from another class.
+simulated function Texture GetFrame(int Index)
+{
+	if (Index < 0 || Index >= ArrayCount(Frames))
+		return None;
+	return Frames[Index];
 }
 
 simulated event Tick(float DeltaTime)
@@ -54,8 +81,6 @@ simulated event Tick(float DeltaTime)
 			}
 		}
 	}
-	if (AnimFrame >= 0 && AnimFrame < ArrayCount(Frames) && Frames[AnimFrame] != None)
-		Texture = Frames[AnimFrame];
 }
 
 function SetFrameRange(int First, int Last, float Rate, bool bLoop, int NewSet, bool bHold)
@@ -117,9 +142,6 @@ function RangedAttack(Actor A)
 
 defaultproperties
 {
-	DrawType=DT_Sprite
-	Style=STY_Masked
-	bUnlit=True
 	Mesh=VertMesh'SkaarjPack_rc.KrallM'
 	ControllerClass=Class'SkaarjPack.MonsterController'
 	Health=150
