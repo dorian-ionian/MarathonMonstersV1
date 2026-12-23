@@ -69,5 +69,5 @@ defaultproperties
 	bAlwaysTick=True
 	RemoteRole=ROLE_None
 	bOwnerNoSee=False
-	FeetOffset=56
+	FeetOffset=96
 }
