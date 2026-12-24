@@ -7,7 +7,7 @@ class MarathonFighter extends DoomPawns;
 // Clients only display the replicated AnimFrame.
 // AnimFrame is a step within the current set. GetFrameIndex maps set + step + facing to a frame.
 // Walk: frames 0-19 are five facings of four steps; facings past the side use frames 72-83 (mirrors of 4-15).
-// Idle: one standing frame per facing (the same poses as pain), held still.
+// Idle: one two-footed stance per facing, held still (mirrors for the far side).
 // Attack: 24-27 front, 28-31 front-other, 32/34/35 profile (84-87 and mirrors 88-91).
 // Pain: one standing hit pose per facing (49 side, 50 mirror side, 53 arm-up, 54 front).
 // Death: gore burst 20-23, then 41-44 side, 45-48 front, mirrors of 41-44 at 92-95.
@@ -92,8 +92,21 @@ simulated function int GetFrameIndex(int Octant)
 			FrameBase = 45;
 		return FrameBase + AnimFrame;
 	}
-	// Idle and pain both use one standing frame per facing (stock "stationary" is one frame per view).
-	if (AnimSet == SET_Pain || AnimSet == SET_Idle)
+	// Idle: one stance per facing, both feet planted (stock "stationary" is one frame per view).
+	// Octants 5-7 are the mirrors of 3-1 (frame n mirrors to n+68).
+	if (AnimSet == SET_Idle)
+	{
+		if (Octant == 0) return 0;
+		if (Octant == 1) return 5;
+		if (Octant == 2) return 9;
+		if (Octant == 3) return 15;
+		if (Octant == 4) return 17;
+		if (Octant == 5) return 83;
+		if (Octant == 6) return 77;
+		return 73;
+	}
+	// Pain: one standing hit pose per facing.
+	if (AnimSet == SET_Pain)
 	{
 		if (Octant == 0 || Octant == 4)
 			return 54;
