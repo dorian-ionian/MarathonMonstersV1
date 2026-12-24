@@ -9,14 +9,16 @@ class MarathonFighter extends DoomPawns;
 // Walk: frames 0-19 are five facings of four steps; facings past the side use frames 72-83 (mirrors of 4-15).
 // Idle: the first walk step of each facing (a standing pose), held still.
 // Attack: 24-27 front, 28-31 front-other, 32/34/35 profile (84-87 and mirrors 88-91).
-// Pain: 36-40. Death: 41-44 side, 45-48 front, mirrors of 41-44 at 92-95.
-// Frames 51-59 are mostly blood/hit effects and are not used. Frame 33 is blank, so the profile attack uses 32, 34, 35, 35.
+// Pain: one standing hit pose per facing (49 side, 50 mirror side, 53 arm-up, 54 front).
+// Death: gore burst 20-23, then 41-44 side, 45-48 front, mirrors of 41-44 at 92-95.
+// Frames 36-40 and 51-59 are gore/death or blood effects and are not used. Frame 33 is blank, so the profile attack uses 32, 34, 35, 35.
 
 const SET_Idle = 0;
 const SET_Attack = 1;
 const SET_Pain = 2;
 const SET_Death = 3;
 const SET_Walk = 4;
+const SET_Gib = 5;
 
 var Texture Frames[96];
 var int AnimFrame;
@@ -91,7 +93,17 @@ simulated function int GetFrameIndex(int Octant)
 		return FrameBase + AnimFrame;
 	}
 	if (AnimSet == SET_Pain)
-		return 36 + AnimFrame;
+	{
+		if (Octant == 0 || Octant == 4)
+			return 54;
+		else if (Octant == 1 || Octant == 7)
+			return 53;
+		else if (Octant == 2 || Octant == 3)
+			return 49;
+		return 50;
+	}
+	if (AnimSet == SET_Gib)
+		return 20 + AnimFrame;
 	return 0;
 }
 
@@ -150,6 +162,8 @@ function AdvanceFrames(float DeltaTime)
 		AnimFrame++;
 	else if (bLoopAnim)
 		AnimFrame = AnimFirst;
+	else if (AnimSet == SET_Gib)
+		SetFrameRange(0, 3, 6, false, SET_Death, true);
 	else if (!bHoldLast)
 		SetFrameRange(0, 0, 1, true, SET_Idle, false);
 }
@@ -198,15 +212,15 @@ function TimedReply()
 function PlayTakeHit(vector HitLocation, int Damage, class<DamageType> DamageType)
 {
 	Super.PlayTakeHit(HitLocation, Damage, DamageType);
-	if (Role == ROLE_Authority && AnimSet != SET_Attack && AnimSet != SET_Death)
-		SetFrameRange(0, 4, 14, false, SET_Pain, false);
+	if (Role == ROLE_Authority && AnimSet != SET_Attack && AnimSet != SET_Death && AnimSet != SET_Gib)
+		SetFrameRange(0, 0, 4, false, SET_Pain, false);
 }
 
-// The death frames hold on the last step until the display's LifeSpan (DeathSpeed) runs out.
+// The gore burst plays first, then the death frames hold on the last step until the display's LifeSpan (DeathSpeed) runs out.
 event PlayDying(class<DamageType> DamageType, vector HitLoc)
 {
 	if (Role == ROLE_Authority)
-		SetFrameRange(0, 3, 6, false, SET_Death, true);
+		SetFrameRange(0, 3, 10, false, SET_Gib, false);
 	Super.PlayDying(DamageType, HitLoc);
 }
 
