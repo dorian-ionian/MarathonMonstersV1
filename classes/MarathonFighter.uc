@@ -97,13 +97,13 @@ simulated function int GetFrameIndex(int Octant)
 	if (AnimSet == SET_Idle)
 	{
 		if (Octant == 0) return 0;
-		if (Octant == 1) return 5;
-		if (Octant == 2) return 9;
+		if (Octant == 1) return 7;
+		if (Octant == 2) return 11;
 		if (Octant == 3) return 15;
 		if (Octant == 4) return 17;
 		if (Octant == 5) return 83;
-		if (Octant == 6) return 77;
-		return 73;
+		if (Octant == 6) return 79;
+		return 75;
 	}
 	// Pain: one standing hit pose per facing.
 	if (AnimSet == SET_Pain)
